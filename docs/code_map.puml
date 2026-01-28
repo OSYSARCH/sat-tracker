@@ -1,0 +1,129 @@
+@startuml Code Dependency Map
+
+title Source File Dependencies
+
+skinparam packageStyle rectangle
+skinparam componentStyle rectangle
+
+package "Application Entry" {
+  [main.c] as MAIN
+}
+
+package "Configuration" {
+  [azure_config.h] as CONFIG
+}
+
+package "Satellite Tracking" <<sattracker/>> {
+  [sgp4.c] as SGP4_C
+  [sgp4.h] as SGP4_H
+  [satellites.c] as SAT_C
+  [satellites.h] as SAT_H
+  [doppler.c] as DOP_C
+  [doppler.h] as DOP_H
+}
+
+package "Networking" {
+  [wwd_networking.c] as NET_C
+  [wwd_networking.h] as NET_H
+  [sntp_client.c] as SNTP_C
+  [sntp_client.h] as SNTP_H
+}
+
+package "Board Support" {
+  [board_init.c] as BOARD_C
+  [board_init.h] as BOARD_H
+  [screen.c] as SCREEN_C
+  [screen.h] as SCREEN_H
+}
+
+package "RTOS" <<lib/threadx/>> #LightBlue {
+  [tx_api.h] as TX_API
+  [tx_user.h] as TX_USER
+}
+
+package "Network Stack" <<lib/netxduo/>> #LightGreen {
+  [nx_api.h] as NX_API
+  [nxd_dns.h] as NX_DNS
+  [nxd_dhcp_client.h] as NX_DHCP
+  [nxd_sntp_client.h] as NX_SNTP
+}
+
+package "WiFi Driver" <<lib/wiced_sdk/>> #LightYellow {
+  [wiced_sdk.h] as WICED
+}
+
+package "Display Driver" <<lib/mxchip_bsp/ssd1306/>> #LightPink {
+  [ssd1306.h] as SSD1306
+  [ssd1306_fonts.h] as FONTS
+}
+
+package "Sensors" <<lib/mxchip_bsp/stm_sensor/>> #LightCyan {
+  [sensor.h] as SENSOR
+  [lis2mdl_reg.h] as LIS2MDL
+}
+
+package "STM32 HAL" <<lib/stm32cubef4/>> #LightGray {
+  [stm32f4xx_hal.h] as HAL
+}
+
+' Main dependencies
+MAIN --> CONFIG : WiFi, Location
+MAIN --> TX_API : Threads, Mutexes
+MAIN --> SGP4_H : Propagation
+MAIN --> SAT_H : Satellite State
+MAIN --> DOP_H : Doppler
+MAIN --> NET_H : Network Init
+MAIN --> BOARD_H : Hardware Init
+MAIN --> SSD1306 : Display
+MAIN --> SENSOR : Magnetometer
+
+' Satellite tracking internal
+SAT_C --> SAT_H
+SAT_C --> SGP4_H
+SGP4_C --> SGP4_H
+DOP_C --> DOP_H
+DOP_C --> SGP4_H
+SAT_H --> SGP4_H
+
+' Networking
+NET_C --> NET_H
+NET_C --> CONFIG
+NET_C --> NX_API
+NET_C --> NX_DHCP
+NET_C --> NX_DNS
+NET_C --> WICED
+NET_C --> SNTP_H
+SNTP_C --> NX_SNTP
+SNTP_C --> NX_DNS
+
+' Board support
+BOARD_C --> BOARD_H
+BOARD_C --> HAL
+BOARD_C --> SSD1306
+BOARD_C --> SENSOR
+SCREEN_C --> SSD1306
+
+' Config used by
+NET_H --> CONFIG
+SAT_H ..> CONFIG : MIN_ELEVATION
+
+note right of MAIN
+  **main.c** is the central hub:
+  - Creates 5 ThreadX threads
+  - Initializes all subsystems
+  - Contains display & button logic
+end note
+
+note bottom of SGP4_H
+  **SGP4** implements NORAD
+  orbital propagation for
+  satellite position prediction
+end note
+
+note bottom of WICED
+  **WICED SDK** provides
+  WiFi driver for BCM43362
+  (binary library)
+end note
+
+@enduml

@@ -1,0 +1,110 @@
+@startuml Satellite Tracker - System State Machine
+
+title System State Machine
+
+[*] --> BoardInit
+
+state "Initialization" as INIT {
+    BoardInit : board_init()
+    BoardInit : Initialize HAL, GPIO, I2C, SPI
+
+    BoardInit --> KernelInit
+
+    KernelInit : tx_kernel_enter()
+    KernelInit : tx_application_define()
+
+    KernelInit --> CreateMutexes
+
+    CreateMutexes : satellite_mutex
+    CreateMutexes : display_mutex
+    CreateMutexes : compass_mutex
+    CreateMutexes : display_wake_sem
+
+    CreateMutexes --> CreateThreads
+
+    CreateThreads : Network (prio 4)
+    CreateThreads : Button (prio 6)
+    CreateThreads : SGP4 (prio 8)
+    CreateThreads : Display (prio 10)
+    CreateThreads : Sensor (prio 12)
+}
+
+state "Network Startup" as NET {
+    WiFiInit : wwd_management_wifi_on()
+    WiFiInit : Get MAC address
+
+    WiFiInit --> WiFiConnect
+
+    WiFiConnect : wwd_wifi_join()
+    WiFiConnect : Poll for connection
+
+    WiFiConnect --> DHCP : Connected
+    WiFiConnect --> WiFiConnect : Timeout (retry)
+
+    DHCP : nx_dhcp_start()
+    DHCP : Wait for IP
+
+    DHCP --> DNS
+
+    DNS : Get DNS from DHCP
+    DNS : nx_dns_server_add()
+
+    DNS --> SNTP
+
+    SNTP : sntp_sync()
+    SNTP : Get UTC time
+}
+
+state "Running" as RUN {
+    state "SGP4 Calculation" as SGP4_STATE {
+        [*] --> CalcSat
+        CalcSat : For each satellite
+        CalcSat : sgp4_propagate()
+        CalcSat : Calculate Az/El/Range
+        CalcSat : Calculate Doppler
+        CalcSat --> CheckVis
+        CheckVis : elevation > 5 deg?
+        CheckVis --> CalcLOS : Visible
+        CheckVis --> CalcAOS : Not visible
+        CalcAOS : findNextAOS()
+        CalcLOS : findNextLOS()
+        CalcAOS --> UpdateLED
+        CalcLOS --> UpdateLED
+        UpdateLED : RGB based on Doppler
+        UpdateLED --> [*]
+    }
+
+    state "Display Update" as DISP_STATE {
+        [*] --> WaitSem
+        WaitSem : tx_semaphore_get(250ms)
+        WaitSem --> Render : Timeout or Signal
+        Render : Get satellite data
+        Render : Draw name, Az/El, freq
+        Render : Draw AOS/LOS time
+        Render : Draw compass arrow
+        Render --> UpdateOLED
+        UpdateOLED : ssd1306_UpdateScreen()
+        UpdateOLED --> [*]
+    }
+
+    state "Button Handling" as BTN_STATE {
+        [*] --> Poll
+        Poll : Check GPIO (20Hz)
+        Poll --> HandleA : Button A pressed
+        Poll --> HandleB : Button B pressed
+        Poll --> [*] : No press
+        HandleA : current_display_sat++
+        HandleA : Signal display_wake_sem
+        HandleA --> [*]
+        HandleB : Find visible satellite
+        HandleB : Or find soonest AOS
+        HandleB : Signal display_wake_sem
+        HandleB --> [*]
+    }
+}
+
+INIT --> NET : Threads started
+NET --> RUN : network_ready = true
+RUN --> RUN : Continuous operation
+
+@enduml

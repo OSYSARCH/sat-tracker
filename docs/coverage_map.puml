@@ -1,0 +1,140 @@
+@startuml Satellite Coverage Visualization
+
+title Satellite Pass Geometry & Coverage
+
+skinparam defaultFontSize 11
+
+' Sky dome representation
+rectangle "Sky Dome View (Azimuth-Elevation)" {
+
+  note as HORIZON
+    **Horizon Circle (El = 0°)**
+
+              N (0°)
+               |
+               |
+    W (270°) --+-- E (90°)
+               |
+               |
+              S (180°)
+
+    Minimum elevation for visibility: 5°
+    (configurable via MIN_ELEVATION_DEG)
+  end note
+
+  note as ZENITH
+    **Zenith (El = 90°)**
+    Center of sky dome
+    Best signal strength
+    Lowest Doppler shift
+  end note
+}
+
+rectangle "Typical LEO Satellite Pass" {
+
+  note as PASS
+    **Pass Timeline**
+
+    AOS ────────► MAX EL ────────► LOS
+    (Rise)        (Peak)          (Set)
+
+    Example RS-44 pass:
+    ┌─────────────────────────────────────┐
+    │ AOS:  Az=45° El=0°   Time: T+0      │
+    │       Doppler: +3500 Hz (approaching)│
+    │       LED: BLUE                      │
+    ├─────────────────────────────────────┤
+    │ MAX:  Az=180° El=65° Time: T+5min   │
+    │       Doppler: ~0 Hz (overhead)     │
+    │       LED: GREEN                    │
+    ├─────────────────────────────────────┤
+    │ LOS:  Az=315° El=0°  Time: T+10min  │
+    │       Doppler: -3500 Hz (receding)  │
+    │       LED: RED                      │
+    └─────────────────────────────────────┘
+
+    Pass duration: ~10 minutes (LEO)
+    Max range: ~2500 km (at AOS/LOS)
+    Min range: ~400 km (at MAX elevation)
+  end note
+}
+
+rectangle "Ground Track Projection" {
+
+  note as GROUND
+    **Satellite Ground Track**
+
+    ════════════════════════════════════════
+         WEST                    EAST
+    ════════════════════════════════════════
+         ·  ·  ·  ·  ·  ·  ·  ·  ·  ·
+        ·                            ·
+       ·    ┌─────────────────┐       ·
+      ·     │   FOOTPRINT     │        ·
+     ·      │   (~4000 km)    │         ·
+    ─·──────│───────⊕─────────│──────────·─
+     ·      │   Observer      │         ·
+      ·     │   (Krakow)      │        ·
+       ·    └─────────────────┘       ·
+        ·                            ·
+         ·  ·  ·  ·  ·  ·  ·  ·  ·  ·
+    ════════════════════════════════════════
+
+    ⊕ = Observer location (50.13°N, 19.83°E)
+    · = Satellite ground track
+    │ │ = Radio footprint (line of sight)
+
+    Satellites visible when ground track
+    passes within ~2500 km of observer
+  end note
+}
+
+rectangle "22 Tracked Satellites" {
+
+  note as SATS
+    **Orbital Characteristics**
+
+    ┌────────────┬──────────┬───────────┐
+    │ Satellite  │ Altitude │ Incl.     │
+    ├────────────┼──────────┼───────────┤
+    │ ISS        │ 420 km   │ 51.6°     │
+    │ SO-50      │ 700 km   │ 64.6°     │
+    │ AO-91      │ 450 km   │ 51.6°     │
+    │ RS-44      │ 1500 km  │ 82.5°     │
+    │ AO-73      │ 630 km   │ 97.8°     │
+    │ TEVEL-1/2  │ 530 km   │ 97.5°     │
+    │ XW-3       │ 500 km   │ 97.5°     │
+    │ ...        │          │           │
+    └────────────┴──────────┴───────────┘
+
+    Higher inclination = passes over poles
+    Higher altitude = longer passes, more range
+  end note
+}
+
+rectangle "Doppler Effect" {
+
+  note as DOPPLER
+    **Doppler Shift vs Time**
+
+    +4 kHz │    ╱
+           │   ╱
+           │  ╱
+     0 Hz  │─╱───────────── MAX ELEVATION
+           │╱
+           │
+    -4 kHz │
+           └────────────────────────────
+           AOS        Peak        LOS
+
+    At 436 MHz:
+    - Max Doppler ≈ ±10 kHz (LEO)
+    - Rate: ~100 Hz/sec near overhead
+
+    Frequency correction:
+    Rx = Nominal + Doppler
+    (Display shows corrected frequency)
+  end note
+}
+
+@enduml

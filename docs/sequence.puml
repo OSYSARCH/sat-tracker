@@ -1,0 +1,83 @@
+@startuml Satellite Tracker - Thread Interaction Sequence
+
+title Thread Interaction Sequence Diagram
+
+participant "Button Thread" as BTN
+participant "display_wake_sem" as SEM
+participant "Display Thread" as DISP
+participant "SGP4 Thread" as SGP4
+participant "Sensor Thread" as SENS
+participant "Shared Data" as DATA
+
+== Initialization ==
+activate SGP4
+activate DISP
+activate SENS
+activate BTN
+
+== Normal Operation Loop ==
+
+loop Every 1 second
+    SGP4 -> DATA : mutex_get(satellite_mutex)
+    note right: Brief lock to copy TLE
+    SGP4 <-- DATA : TLE copy
+    SGP4 -> DATA : mutex_put(satellite_mutex)
+
+    SGP4 -> SGP4 : sgp4_propagate()\n(NO mutex held)
+    SGP4 -> SGP4 : calculateDopplerShift()
+    SGP4 -> SGP4 : findNextAOS/LOS()
+
+    SGP4 -> DATA : mutex_get(satellite_mutex)
+    note right: Brief lock to write results
+    SGP4 -> DATA : Write position, doppler, AOS/LOS
+    SGP4 -> DATA : mutex_put(satellite_mutex)
+
+    SGP4 -> SGP4 : tx_thread_relinquish()
+end
+
+loop Every 100ms
+    SENS -> SENS : lis2mdl_data_read()
+    SENS -> DATA : mutex_get(compass_mutex)
+    SENS -> DATA : Write compass_heading
+    SENS -> DATA : mutex_put(compass_mutex)
+end
+
+== Display Update (Normal - 250ms timeout) ==
+
+DISP -> SEM : semaphore_get(250ms timeout)
+note right: Waits for signal or timeout
+SEM --> DISP : TX_NO_INSTANCE (timeout)
+
+DISP -> DATA : mutex_get(display_mutex)
+DISP <-- DATA : current_display_sat index
+DISP -> DATA : mutex_put(display_mutex)
+
+DISP -> DATA : mutex_get(satellite_mutex)
+DISP <-- DATA : Satellite state copy
+DISP -> DATA : mutex_put(satellite_mutex)
+
+DISP -> DATA : mutex_get(compass_mutex)
+DISP <-- DATA : compass_heading
+DISP -> DATA : mutex_put(compass_mutex)
+
+DISP -> DISP : ssd1306_Fill()
+DISP -> DISP : Render satellite info
+DISP -> DISP : Draw direction arrow
+DISP -> DISP : ssd1306_UpdateScreen()
+
+== Button Press (Immediate Wake) ==
+
+BTN -> BTN : Detect Button A press
+BTN -> DATA : mutex_get(display_mutex)
+BTN -> DATA : current_display_sat++
+BTN -> DATA : mutex_put(display_mutex)
+
+BTN -> SEM : semaphore_put()
+note right: Wake display immediately!
+
+SEM --> DISP : TX_SUCCESS
+note left: Display wakes immediately\ninstead of waiting 250ms
+
+DISP -> DISP : Render new satellite
+
+@enduml

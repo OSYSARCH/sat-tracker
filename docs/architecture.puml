@@ -1,0 +1,126 @@
+@startuml Satellite Tracker - Eclipse ThreadX Architecture
+
+title Satellite Tracker Software Architecture\nMXCHIP AZ3166 + Eclipse ThreadX
+
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+' Thread priorities (lower = higher priority)
+note as N1
+  **Thread Priorities**
+  Network: 4 (highest)
+  Button: 6
+  SGP4: 8
+  Display: 10
+  Sensor: 12 (lowest)
+end note
+
+package "Hardware Layer" {
+  [OLED Display\nSSD1306 128x64] as OLED
+  [WiFi Module\nWICED/BCM43362] as WIFI
+  [Magnetometer\nLIS2MDL] as MAG
+  [Buttons\nA & B] as BTN
+  [RGB LED\nPWM] as LED
+}
+
+package "Eclipse ThreadX RTOS" {
+  [TX Kernel] as KERNEL
+  [NetX Duo\nTCP/IP Stack] as NETX
+}
+
+package "Application Threads" {
+  rectangle "Network Thread\n(Priority 4)" as NET_THREAD {
+    [WiFi Connect] as WIFI_CONN
+    [DHCP Client] as DHCP
+    [DNS Client] as DNS
+    [SNTP Client] as SNTP
+  }
+
+  rectangle "SGP4 Thread\n(Priority 8)" as SGP4_THREAD {
+    [SGP4 Propagator] as SGP4
+    [AOS/LOS Calculator] as AOSLOS
+    [Doppler Calculator] as DOPPLER
+    [LED Controller] as LED_CTRL
+  }
+
+  rectangle "Display Thread\n(Priority 10)" as DISP_THREAD {
+    [Screen Renderer] as RENDER
+    [Direction Arrow] as ARROW
+  }
+
+  rectangle "Sensor Thread\n(Priority 12)" as SENS_THREAD {
+    [Compass Calculator] as COMPASS
+  }
+
+  rectangle "Button Thread\n(Priority 6)" as BTN_THREAD {
+    [Button A Handler\n(Cycle Satellites)] as BTN_A
+    [Button B Handler\n(Find Visible)] as BTN_B
+  }
+}
+
+package "Shared Data (Protected by Mutexes)" {
+  database "satellites[22]\n(satellite_mutex)" as SAT_DATA {
+    [TLE Data]
+    [Position (Az/El/Range)]
+    [Doppler Shift]
+    [AOS/LOS Times]
+    [Visibility State]
+  }
+
+  database "current_display_sat\n(display_mutex)" as DISP_IDX
+
+  database "compass_heading\n(compass_mutex)" as COMPASS_DATA
+}
+
+package "Synchronization" {
+  [satellite_mutex] as SAT_MTX
+  [display_mutex] as DISP_MTX
+  [compass_mutex] as COMP_MTX
+  [display_wake_sem] as WAKE_SEM
+}
+
+' Hardware connections
+WIFI_CONN --> WIFI : wwd_wifi_join()
+DHCP --> NETX
+DNS --> NETX
+SNTP --> NETX
+RENDER --> OLED : SPI
+COMPASS --> MAG : I2C
+BTN_A --> BTN : GPIO
+BTN_B --> BTN : GPIO
+LED_CTRL --> LED : PWM
+
+' Thread to shared data (with mutex)
+SGP4 --> SAT_MTX : get/put
+SGP4_THREAD --> SAT_DATA : write
+
+DISP_THREAD --> SAT_MTX : get/put
+DISP_THREAD --> SAT_DATA : read
+
+BTN_THREAD --> SAT_MTX : get/put
+BTN_THREAD --> SAT_DATA : read
+
+BTN_THREAD --> DISP_MTX : get/put
+BTN_THREAD --> DISP_IDX : write
+
+DISP_THREAD --> DISP_MTX : get/put
+DISP_THREAD --> DISP_IDX : read
+
+SENS_THREAD --> COMP_MTX : get/put
+SENS_THREAD --> COMPASS_DATA : write
+
+DISP_THREAD --> COMP_MTX : get/put
+DISP_THREAD --> COMPASS_DATA : read
+
+' Semaphore signaling
+BTN_THREAD --> WAKE_SEM : put (wake display)
+DISP_THREAD --> WAKE_SEM : get (wait/timeout)
+
+' Kernel dependencies
+NET_THREAD --> KERNEL
+SGP4_THREAD --> KERNEL
+DISP_THREAD --> KERNEL
+SENS_THREAD --> KERNEL
+BTN_THREAD --> KERNEL
+
+@enduml

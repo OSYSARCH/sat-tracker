@@ -1,0 +1,98 @@
+@startuml Satellite Tracker - Data Structures
+
+title Data Structures (Class Diagram)
+
+class TLEData {
+    +char name[25]
+    +uint32_t catalogNumber
+    +int epochYear
+    +double epochDay
+    +time_t epochUnix
+    --
+    +double inclo : Inclination (rad)
+    +double nodeo : RAAN (rad)
+    +double ecco : Eccentricity
+    +double argpo : Arg of perigee (rad)
+    +double mo : Mean anomaly (rad)
+    +double no_kozai : Mean motion (rad/min)
+    --
+    +double bstar : Drag term
+    +int method : SGP4/SDP4
+    +int error : Error code
+}
+
+class SatellitePosition {
+    +double x, y, z : ECI position (km)
+    +double vx, vy, vz : ECI velocity (km/s)
+    +time_t timestamp
+    --
+    +double latitude : degrees
+    +double longitude : degrees
+    +double altitude : km
+}
+
+class ObserverLocation {
+    +double latitude : degrees
+    +double longitude : degrees
+    +double altitude : meters
+}
+
+class SatelliteState {
+    +char name[16]
+    +TLEData tle
+    +SatellitePosition position
+    --
+    +float azimuth : degrees
+    +float elevation : degrees
+    +float range : km
+    --
+    +double downlinkFreqHz
+    +double rxFrequency
+    +float dopplerShift : Hz
+    --
+    +bool isVisible
+    +float signalStrength : 0-1
+    +time_t nextAOS
+    +time_t nextLOS
+}
+
+class "ThreadX Objects" as TX {
+    +TX_THREAD network_thread
+    +TX_THREAD sgp4_thread
+    +TX_THREAD display_thread
+    +TX_THREAD sensor_thread
+    +TX_THREAD button_thread
+    --
+    +TX_MUTEX satellite_mutex
+    +TX_MUTEX display_mutex
+    +TX_MUTEX compass_mutex
+    --
+    +TX_SEMAPHORE display_wake_sem
+}
+
+class "Global State" as GLOBAL {
+    +SatelliteState satellites[22]
+    +ObserverLocation observer
+    +int current_display_sat
+    +float compass_heading
+    +bool time_initialized
+    +bool network_ready
+}
+
+SatelliteState *-- TLEData
+SatelliteState *-- SatellitePosition
+GLOBAL *-- "22" SatelliteState
+GLOBAL *-- ObserverLocation
+GLOBAL ..> TX : protected by
+
+note right of SatelliteState
+  22 satellites tracked:
+  ISS, SO-50, AO-91, AO-27,
+  AO-85, AO-95, JY1SAT, AO-123,
+  XW-3, RS-44, LILACSAT, IO-117,
+  AO-73, TEVEL-1, TEVEL-2, PO-101,
+  AO-7, FO-29, SALSAT, SONATE2,
+  ITASAT, MESAT1
+end note
+
+@enduml
